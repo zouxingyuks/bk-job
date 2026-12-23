@@ -1,6 +1,4 @@
 {{- if .Values.migration.enabled }}
-{{- $kms := eq (include "job.kms.credential.active" (dict "name" "migration" "context" .)) "true" }}
-{{- $tls := and (not .Values.mariadb.enabled) .Values.job.migration.mysqlSchema.tls.enabled }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -50,11 +48,6 @@ spec:
               value: {{ include "job.mariadb.host" . | quote }}
             - name: BK_JOB_MYSQL_PORT
               value: {{ include "job.mariadb.port" . | quote }}
-            - name: BK_IAM_APIGATEWAY_URL
-              value: {{ .Values.bkIamApiGatewayUrl | quote }}
-            {{- if $kms }}
-            {{- include "job.kms.env" (dict "context" . "names" (list "migration")) | nindent 12 }}
-            {{- else }}
             - name: BK_JOB_MYSQL_ADMIN_USERNAME
               valueFrom:
                 secretKeyRef:
@@ -65,11 +58,12 @@ spec:
                 secretKeyRef:
                   name: {{ printf "%s-%s" (include "job.fullname" .) "migration-db" }}
                   key: admin-password
+            - name: BK_IAM_APIGATEWAY_URL
+              value: {{ .Values.bkIamApiGatewayUrl | quote }}
             - name: BK_JOB_APP_CODE
               value: {{ .Values.appCode | quote }}
             - name: BK_JOB_APP_SECRET
               value: {{ .Values.appSecret | quote }}
-            {{- end }}
             - name: BK_JOB_API_URL
               value: {{ include "job.web.api.url" . }}
             - name: BK_JOB_MIGRATION_MYSQL_SCHEMA_ENABLED
@@ -78,43 +72,23 @@ spec:
               value : {{ .Values.job.migration.mysqlSchema.incrementalEnabled | quote }}
             - name: BK_JOB_MIGRATION_IAM_MODEL_ENABLED
               value: {{ .Values.job.migration.iamModel.enabled | quote }}
-            - name: BK_IAM_V4_APIGATEWAY_URL
-              value: {{ .Values.bkIamV4ApiGatewayUrl | quote }}
-            - name: BK_JOB_MIGRATION_IAM_V4_ENABLED
-              value: {{ .Values.job.migration.iamV4.enabled | quote }}
-            - name: BK_JOB_MIGRATION_IAM_V4_IGNORE_FAIL
-              value: {{ .Values.job.migration.iamV4.ignoreFail | quote }}
-            - name: BK_JOB_MIGRATION_IAM_V4_DRY_RUN
-              value: {{ .Values.job.migration.iamV4.dryRun | quote }}
-            - name: BK_JOB_MIGRATION_IAM_V4_DELETE_CASCADE
-              value: {{ .Values.job.migration.iamV4.deleteCascade | quote }}
-            - name: BK_IAM_V4_MANAGERS
-              value: {{ .Values.job.migration.iamV4.managers | quote }}
             {{- if .Values.job.migration.mysqlSchema.extraOptions }}
             - name: BK_JOB_MYSQL_EXTRA_OPTIONS
               value: {{ .Values.job.migration.mysqlSchema.extraOptions | quote }}
             {{- end }}
             - name: BK_JOB_TENANT_ENABLED
               value: {{ .Values.tenant.enabled | quote }}
-      {{- if $tls }}
+      {{- if and (not .Values.mariadb.enabled) (.Values.job.migration.mysqlSchema.tls.enabled) }}
             - name: BK_JOB_TLS_OPTIONS
               value: {{ include "job.migration.mysqlSchema.tlsOptions" . | quote }}
-      {{- end }}
-      {{- if or $tls $kms }}
           volumeMounts:
-      {{- if $tls }}
             - name : mariadb-certs
               mountPath : {{ include "job.migration.mysqlSchema.certsDir" . }}
               readOnly : true
-      {{- end }}
-            {{- include "job.kms.envelopeVolumeMount" (dict "credential" "migration" "context" .) | nindent 12 }}
       volumes:
-      {{- if $tls }}
         - name : mariadb-certs
           secret :
             secretName : {{ .Values.job.migration.mysqlSchema.tls.existingSecret }}
-      {{- end }}
-        {{- include "job.kms.envelopeVolume" (dict "credential" "migration" "context" .) | nindent 8 }}
       {{- end }}
       restartPolicy: Never
 {{- end }}

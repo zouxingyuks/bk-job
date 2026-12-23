@@ -1,7 +1,4 @@
 {{- if eq .Values.deploy.mode "lite" }}
-{{- $kmsManage := eq (include "job.kms.credential.active" (dict "name" "manage" "context" .)) "true" }}
-{{- $kmsExecute := eq (include "job.kms.credential.active" (dict "name" "execute" "context" .)) "true" }}
-{{- $kmsBackup := eq (include "job.kms.credential.active" (dict "name" "backup" "context" .)) "true" }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -285,10 +282,8 @@ data:
         {{ $dsName }}:
             driverClassName: {{ include "job.jdbcMysqlDriverClass" . }}
             jdbcUrl: {{ $ds.jdbcUrl | quote }}
-            {{- if not $kmsExecute }}
             username: {{ $ds.username | quote }}
             password: {{ $ds.password | quote }}
-            {{- end }}
             maximumPoolSize: {{ $ds.maximumPoolSize | default 100 }}
             minimumIdle: {{ $ds.minimumIdle | default 20 }}
             idleTimeout: {{ $ds.idleTimeout | default 600000 }}
@@ -363,10 +358,8 @@ data:
         {{ $dsName }}:
             driverClassName: {{ include "job.jdbcMysqlDriverClass" . }}
             jdbcUrl: {{ $ds.jdbcUrl | quote }}
-            {{- if not $kmsBackup }}
             username: {{ $ds.username | quote }}
             password: {{ $ds.password | quote }}
-            {{- end }}
             maximumPoolSize: {{ $ds.maximumPoolSize | default 100 }}
             minimumIdle: {{ $ds.minimumIdle | default 20 }}
             idleTimeout: {{ $ds.idleTimeout | default 600000 }}
@@ -374,12 +367,12 @@ data:
             validationTimeout: {{ $ds.validationTimeout | default 5000 }}
         {{- end }}
         {{- end }}
-        {{- if eq (include "job.archiveMariadb.required" .) "true" }}
+        {{- if and .Values.backupConfig.archive.execute.enabled (or (eq .Values.backupConfig.archive.execute.mode "backupThenDelete") (eq .Values.backupConfig.archive.execute.mode "backupOnly")) }}
         job-execute-archive:
           driver-class-name: {{ include "job.jdbcMysqlDriverClass" . }}
           type: com.zaxxer.hikari.HikariDataSource
           jdbc-url: {{ include "job.jdbcMysqlScheme" . }}://{{ .Values.backupConfig.archive.mariadb.host }}:{{ .Values.backupConfig.archive.mariadb.port }}/job_execute{{ include "job.backup.archive.mariadb.connection.properties" . }}
-          username: {{ include "job.archiveMariadb.username" . }}
+          username: {{ .Values.backupConfig.archive.mariadb.username }}
           password: ${archive-mariadb-password}
           maximum-pool-size: 10
           minimum-idle: 2
@@ -456,10 +449,6 @@ data:
 
     ## Job 配置 ##
     job:
-      {{- if $kmsManage }}
-      public-app:
-        enabled: {{ .Values.publicApp.enabled }}
-      {{- end }}
       gateway:
         login-exemption:
           enabled: {{ .Values.gatewayConfig.loginExemption.enabled | default false }}
@@ -478,12 +467,10 @@ data:
         storage-backend: {{ .Values.backupConfig.storageBackend }}
         artifactory:
           repo: {{ .Values.backupConfig.artifactory.repo }}
-        archive:
-          {{- include "job.configmap.omitArchiveSecrets" (dict "archive" .Values.backupConfig.archive "context" .) | nindent 10 }}
+        archive:  
+          {{- toYaml .Values.backupConfig.archive | nindent 10 }}
       logsvr:
         mongodb:
-          index:
-            commit-quorum: {{ .Values.logsvrConfig.mongodb.indexCommitQuorum | quote }}
           shard:
             enabled: {{ include "job.mongodb.useShardingCluster" . }}
       manage:
@@ -552,9 +539,9 @@ data:
           black: {{ .Values.fileGatewayConfig.workerTags.black }}
       analysis:
         {{- include "job.analysis.approval.config" . | nindent 8 }}
-    {{- $mysql := merge (deepCopy .Values.executeConfig.mysql) .Values.assembleConfig.mysql }}
+    {{- $mysql := merge .Values.executeConfig.mysql .Values.assembleConfig.mysql }}
     mysql:
-      {{- include "job.configmap.omitMysqlPasswords" (dict "mysql" $mysql "context" .) | nindent 6 }}
+      {{- toYaml $mysql | nindent 6 }}
     idGen:
       type: {{ .Values.executeConfig.idGen.type }}
       migration:
@@ -586,8 +573,6 @@ data:
       sharedBaseJsPath: {{ .Values.bkSharedBaseJsPath }}
     ai:
       {{- toYaml .Values.analysisConfig.ai | nindent 6 }}
-      # 默认AI智能体根地址，指向自动注册到AIDev平台的智能体，agentRootUrl未配置时生效
-      defaultAgentRootUrl: {{ include "job.ai.default.agent.root.url" . | quote }}
     deploy:
       mode: lite
     externalGseAgent:

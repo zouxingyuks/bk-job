@@ -1,5 +1,4 @@
 {{- if .Values.bkApiGatewayConfig.sync }}
-{{- $kms := eq (include "job.kms.credential.active" (dict "name" "migration" "context" .)) "true" }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -11,10 +10,6 @@ metadata:
     {{- if .Values.commonLabels }}
     {{- include "common.tplvalues.render" ( dict "value" .Values.commonLabels "context" $ ) | nindent 4 }}
     {{- end }}
-  {{- if .Values.commonAnnotations }}
-  annotations:
-    {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
-  {{- end }}
 spec:
   backoffLimit: 2
   parallelism: 1
@@ -39,22 +34,10 @@ spec:
           value: {{ .Values.bkApiGatewayConfig.gatewayName }}
         - name: BK_APIGW_API_TYPE
           value: {{ .Values.bkApiGatewayConfig.apiType | quote }}
-        {{- if $kms }}
-        - name: ENABLE_KMS
-          value: "true"
-        - name: BK_APIGW_MANAGER_KMS_PRIVATE_KEY
-          valueFrom:
-            secretKeyRef:
-              name: {{ include "job.kms.targetSecretName" (dict "name" "migration" "context" .) }}
-              key: privateKey
-        - name: BK_APIGW_MANAGER_KMS_ENVELOPE_PATH
-          value: /etc/kms/migration/envelope
-        {{- else }}
         - name: BK_APP_CODE
           value: {{ .Values.appCode }}
         - name: BK_APP_SECRET
           value: {{ .Values.appSecret }}
-        {{- end }}
         - name: BK_APP_TENANT_ID
           value: {{ if .Values.tenant.enabled }}"system"{{ else }}"default"{{ end }}
         - name: BK_API_URL_TMPL
@@ -71,8 +54,6 @@ spec:
           value: {{ .Values.bkApiGatewayConfig.maintainers }}
         - name: BK_APIGW_AUTO_PUBLISH
           value: {{.Values.bkApiGatewayConfig.autoPublish | quote }}
-        - name: BK_APIGW_SYNC_MCP_SERVERS
-          value: {{ .Values.bkApiGatewayConfig.syncMcpServers | quote }}
         - name: BK_SOPS_APP_CODE
           value: {{ .Values.bkSopsAppCode }}
         - name: BK_NODEMAN_APP_CODE
@@ -85,11 +66,5 @@ spec:
           value: {{ .Values.bkLogSearchAppCode }}
         - name: BK_BCS_APP_CODE
           value: {{ .Values.bkBcsAppCode }}
-        {{- if $kms }}
-        volumeMounts:
-          {{- include "job.kms.envelopeVolumeMount" (dict "credential" "migration" "context" .) | nindent 10 }}
-      volumes:
-        {{- include "job.kms.envelopeVolume" (dict "credential" "migration" "context" .) | nindent 8 }}
-        {{- end }}
       restartPolicy: Never
 {{- end }}
